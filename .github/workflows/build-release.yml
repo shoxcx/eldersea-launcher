@@ -50,7 +50,7 @@ jobs:
             release-mac/*.dmg
             release-mac/*.dmg.blockmap
             release-mac/*.zip
-            release-mac/*.yml
+            release-mac/latest*.yml
 
   build-win:
     name: Build Windows (NSIS Setup)
@@ -79,7 +79,7 @@ jobs:
           path: |
             release-win/*.exe
             release-win/*.exe.blockmap
-            release-win/*.yml
+            release-win/latest*.yml
 
   release:
     name: Publish GitHub Release
@@ -109,6 +109,13 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Remove stale builder-debug.yml asset if present
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -f release-assets/builder-debug.yml
+          gh release delete-asset "${{ steps.meta.outputs.tag }}" builder-debug.yml --yes || true
+
       - name: Publish Windows Installer first (keeps assets[0] as .exe for website compatibility)
         uses: softprops/action-gh-release@v2
         with:
@@ -128,6 +135,6 @@ jobs:
             release-assets/*.dmg
             release-assets/*.zip
             release-assets/*.blockmap
-            release-assets/*.yml
+            release-assets/latest*.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
