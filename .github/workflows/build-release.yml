@@ -39,7 +39,8 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build macOS Installer (.dmg & .zip)
-        run: npx vite build && npx electron-builder --mac -c.directories.output=release-mac --publish never
+        shell: bash
+        run: npx vite build && npx electron-builder --mac --config.directories.output=release-mac --publish never
 
       - name: Upload macOS Installer Artifacts
         uses: actions/upload-artifact@v4
@@ -68,7 +69,8 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build Windows Installer (.exe)
-        run: npx vite build && npx electron-builder --win -c.directories.output=release-win --publish never
+        shell: bash
+        run: npx vite build && npx electron-builder --win --config.directories.output=release-win --publish never
 
       - name: Upload Windows Installer Artifacts
         uses: actions/upload-artifact@v4
@@ -107,17 +109,25 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Create or update GitHub Release
+      - name: Publish Windows Installer first (keeps assets[0] as .exe for website compatibility)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ElderSea Launcher - V${{ steps.meta.outputs.version }}
           files: |
             release-assets/*.exe
-            release-assets/*.exe.blockmap
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attach macOS Installer and metadata to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ElderSea Launcher - V${{ steps.meta.outputs.version }}
+          files: |
             release-assets/*.dmg
-            release-assets/*.dmg.blockmap
             release-assets/*.zip
+            release-assets/*.blockmap
             release-assets/*.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
