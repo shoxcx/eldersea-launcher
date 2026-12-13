@@ -5,6 +5,7 @@ import https from 'https';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import http from 'http';
+import os from 'os';
 import nodeNet from 'node:net';
 
 import pkg from 'minecraft-launcher-core';
@@ -83,7 +84,8 @@ function startLocalServer() {
 }
 
 const launcher = new Client();
-const GAME_ROOT = path.join(process.env.APPDATA || (process.platform === 'darwin' ? process.env.HOME + '/Library/Application Support' : process.env.HOME), '.eldersea');
+const HOME_DIR = process.env.HOME || process.env.USERPROFILE || os.homedir();
+const GAME_ROOT = path.join(process.env.APPDATA || (process.platform === 'darwin' ? path.join(HOME_DIR, 'Library', 'Application Support') : HOME_DIR), '.eldersea');
 
 // Configuration du Discord Rich Presence
 // Pour afficher "Joue à ElderSea", créez une application nommée "ElderSea" sur le portail des développeurs Discord :
@@ -230,7 +232,7 @@ function checkIfGameIsRunning() {
         resolve(stdout.toLowerCase().includes('javaw.exe'));
       });
     } else {
-      exec('pgrep -f "java|minecraft"', (err, stdout) => {
+      exec('pgrep -f "bootstraplauncher|1\\.20\\.1-forge"', (err, stdout) => {
         resolve(!err && !!stdout.trim());
       });
     }
@@ -351,11 +353,24 @@ if (!gotTheLock) {
   }
 
   app.whenReady().then(async () => {
+    if (process.platform === 'darwin' && app.dock) {
+      try { app.dock.setIcon(getIconPath()); } catch (e) {}
+    }
     if (process.env.NODE_ENV !== 'development') {
       localServerPort = await startLocalServer();
     }
     createWindow();
     initDiscordRPC();
+  });
+
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      createWindow();
+    }
   });
 
   // Vérification périodique (toutes les 10 secondes) au cas où le jeu est fermé manuellement
@@ -461,10 +476,11 @@ app.on('will-quit', () => {
 
 ipcMain.on('set-launch-on-startup', (event, enable) => {
   try {
-    app.setLoginItemSettings({
-      openAtLogin: enable,
-      path: process.execPath
-    });
+    const loginOpts = { openAtLogin: enable };
+    if (process.platform === 'win32') {
+      loginOpts.path = process.execPath;
+    }
+    app.setLoginItemSettings(loginOpts);
     console.log(`[STARTUP] Set openAtLogin to ${enable}`);
   } catch (err) {
     console.error('[STARTUP ERROR]', err);
@@ -1163,9 +1179,65 @@ async function syncHTTP(gameRoot, isVerificationOnly = false) {
   }
 }
 
+function findPortableJavaBinary(dir) {
+  if (!fs.existsSync(dir)) return null;
+  const targetName = process.platform === 'win32' ? 'javaw.exe' : 'java';
+  try {
+    const files = fs.readdirSync(dir);
+    for (const f of files) {
+      const fp = path.join(dir, f);
+      if (fs.statSync(fp).isDirectory()) {
+        const res = findPortableJavaBinary(fp);
+        if (res) return res;
+      } else if (f.toLowerCase() === targetName) {
+        if (process.platform === 'win32' || path.basename(path.dirname(fp)) === 'bin') {
+          return fp;
+        }
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
 function getJavaPath() {
+  if (process.platform === 'darwin') {
+    const jvmDirs = [
+      '/Library/Java/JavaVirtualMachines',
+      path.join(HOME_DIR, 'Library', 'Java', 'JavaVirtualMachines')
+    ];
+    for (const baseDir of jvmDirs) {
+      if (fs.existsSync(baseDir)) {
+        try {
+          const dirs = fs.readdirSync(baseDir).filter(d => d.includes('17'));
+          for (const d of dirs) {
+            const p = path.join(baseDir, d, 'Contents', 'Home', 'bin', 'java');
+            if (fs.existsSync(p)) return p;
+          }
+        } catch (e) {}
+      }
+    }
+
+    const macCandidates = [
+      '/opt/homebrew/opt/openjdk@17/bin/java',
+      '/opt/homebrew/opt/temurin@17/bin/java',
+      '/usr/local/opt/openjdk@17/bin/java',
+      '/usr/local/opt/temurin@17/bin/java',
+      path.join(HOME_DIR, 'Library', 'Application Support', 'minecraft', 'runtime', 'java-runtime-gamma', 'mac-os-arm64', 'java-runtime-gamma', 'jre.bundle', 'Contents', 'Home', 'bin', 'java'),
+      path.join(HOME_DIR, 'Library', 'Application Support', 'minecraft', 'runtime', 'java-runtime-gamma', 'mac-os', 'java-runtime-gamma', 'jre.bundle', 'Contents', 'Home', 'bin', 'java')
+    ];
+    for (const candidate of macCandidates) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+
+    const portableMac = findPortableJavaBinary(path.join(GAME_ROOT, 'runtime', 'java-17'));
+    if (portableMac) return portableMac;
+
+    return null;
+  }
+
   if (process.platform !== 'win32') {
-    return 'java';
+    const portableLinux = findPortableJavaBinary(path.join(GAME_ROOT, 'runtime', 'java-17'));
+    return portableLinux || 'java';
   }
 
   const defaultPath = "C:\\Program Files\\Java\\jdk-17\\bin\\javaw.exe";
@@ -1212,26 +1284,13 @@ function getJavaPath() {
 
 async function setupPortableJava(gameRoot) {
   const javaFolder = path.join(gameRoot, 'runtime', 'java-17');
-  
-  // Fonction récursive pour chercher javaw.exe
-  const findJavaw = (dir) => {
-    if (!fs.existsSync(dir)) return null;
-    const files = fs.readdirSync(dir);
-    for (const f of files) {
-      const fp = path.join(dir, f);
-      if (fs.statSync(fp).isDirectory()) {
-        const res = findJavaw(fp);
-        if (res) return res;
-      } else if (f.toLowerCase() === 'javaw.exe') {
-        return fp;
-      }
-    }
-    return null;
-  };
 
-  const existingJavaw = findJavaw(javaFolder);
-  if (existingJavaw) {
-    return existingJavaw;
+  const existingJava = findPortableJavaBinary(javaFolder);
+  if (existingJava) {
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(existingJava, 0o755); } catch (e) {}
+    }
+    return existingJava;
   }
 
   console.log("[JAVA] Aucun Java 17 trouvé. Téléchargement d'un JRE portable...");
@@ -1241,31 +1300,48 @@ async function setupPortableJava(gameRoot) {
 
   const runtimeDir = path.join(gameRoot, 'runtime');
   if (!fs.existsSync(runtimeDir)) fs.mkdirSync(runtimeDir, { recursive: true });
+  if (!fs.existsSync(javaFolder)) fs.mkdirSync(javaFolder, { recursive: true });
 
-  const zipPath = path.join(runtimeDir, 'java-17.zip');
-  const downloadUrl = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.10%2B7/OpenJDK17U-jre_x64_windows_hotspot_17.0.10_7.zip";
+  let archivePath;
+  let downloadUrl;
 
-  await downloadFile(downloadUrl, zipPath);
+  if (process.platform === 'darwin') {
+    archivePath = path.join(runtimeDir, 'java-17-mac.tar.gz');
+    downloadUrl = process.arch === 'arm64'
+      ? "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.10%2B7/OpenJDK17U-jre_aarch64_mac_hotspot_17.0.10_7.tar.gz"
+      : "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.10%2B7/OpenJDK17U-jre_x64_mac_hotspot_17.0.10_7.tar.gz";
+  } else {
+    archivePath = path.join(runtimeDir, 'java-17.zip');
+    downloadUrl = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.10%2B7/OpenJDK17U-jre_x64_windows_hotspot_17.0.10_7.zip";
+  }
+
+  await downloadFile(downloadUrl, archivePath);
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('launch-progress', { type: 'Extraction de Java...', task: 15, total: 100 });
   }
 
   return new Promise((resolve, reject) => {
-    const cmd = `powershell -Command "Expand-Archive -Path '${zipPath.replace(/'/g, "''")}' -DestinationPath '${javaFolder.replace(/'/g, "''")}' -Force"`;
+    const cmd = process.platform === 'darwin'
+      ? `tar -xzf "${archivePath}" -C "${javaFolder}"`
+      : `powershell -Command "Expand-Archive -Path '${archivePath.replace(/'/g, "''")}' -DestinationPath '${javaFolder.replace(/'/g, "''")}' -Force"`;
+
     exec(cmd, (err) => {
-      try { fs.unlinkSync(zipPath); } catch (e) {}
+      try { fs.unlinkSync(archivePath); } catch (e) {}
 
       if (err) {
         console.error("[JAVA EXTRACTION ERROR]", err);
         reject(err);
       } else {
-        const foundPath = findJavaw(javaFolder);
+        const foundPath = findPortableJavaBinary(javaFolder);
         if (foundPath) {
+          if (process.platform !== 'win32') {
+            try { fs.chmodSync(foundPath, 0o755); } catch (e) {}
+          }
           console.log("[JAVA] Java portable installé avec succès :", foundPath);
           resolve(foundPath);
         } else {
-          reject(new Error("javaw.exe introuvable après extraction"));
+          reject(new Error("Exécutable Java introuvable après extraction"));
         }
       }
     });
@@ -1313,9 +1389,18 @@ async function handleCheckForUpdatesManual() {
     });
     if (ghRes.ok) {
       const release = await ghRes.json();
-      const latestTag = (release.tag_name || release.name || '').replace(/^v/, '').trim();
-      const curVer = app.getVersion().replace(/^v/, '').trim();
-      if (latestTag && latestTag > curVer) {
+      const latestTag = (release.tag_name || release.name || '').replace(/^v/i, '').trim();
+      const curVer = app.getVersion().replace(/^v/i, '').trim();
+      const isNewer = (a, b) => {
+        const pa = a.split('.').map(n => parseInt(n, 10) || 0);
+        const pb = b.split('.').map(n => parseInt(n, 10) || 0);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          if ((pa[i] || 0) > (pb[i] || 0)) return true;
+          if ((pa[i] || 0) < (pb[i] || 0)) return false;
+        }
+        return false;
+      };
+      if (latestTag && isNewer(latestTag, curVer)) {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('show-toast', {
             title: 'MISE À JOUR DISPONIBLE',
@@ -1348,7 +1433,11 @@ function createTray() {
 
   const iconPath = getIconPath();
   try {
-    tray = new Tray(iconPath);
+    let trayImage = iconPath;
+    if (process.platform === 'darwin') {
+      trayImage = nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 });
+    }
+    tray = new Tray(trayImage);
     tray.setToolTip('ElderSea RPG');
 
     const contextMenu = Menu.buildFromTemplate([
@@ -1448,13 +1537,13 @@ ipcMain.on('launch-game', async (event, { pseudo, ram, resolution }) => {
 
     // Détection et installation de Java portable si manquant
     let javaExecutable = getJavaPath();
-    if (javaExecutable === "javaw" && process.platform === 'win32') {
+    if ((javaExecutable === "javaw" && process.platform === 'win32') || (!javaExecutable && process.platform === 'darwin')) {
       try {
         javaExecutable = await setupPortableJava(GAME_ROOT);
       } catch (err) {
         console.error("[JAVA DOWNLOAD FAIL]", err);
         appendToLogBuffer(`[WARN] Échec de la configuration Java: ${err.message}`);
-        javaExecutable = "javaw";
+        javaExecutable = process.platform === 'win32' ? "javaw" : "java";
       }
     }
 
@@ -1586,6 +1675,10 @@ ipcMain.on('launch-game', async (event, { pseudo, ram, resolution }) => {
       },
       javaPath: javaExecutable,
       customArgs: [
+        ...(process.platform === 'darwin' ? [
+          "-Xdock:name=ElderSea RPG",
+          `-Xdock:icon=${getPhysicalIconPath()}`
+        ] : []),
         "-XX:-ShowMessageBoxOnError",
         "-XX:+UnlockExperimentalVMOptions",
         "-XX:+UseG1GC",

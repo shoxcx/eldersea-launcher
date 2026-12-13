@@ -1,0 +1,123 @@
+name: Build ElderSea Launcher (macOS & Windows)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Créer / mettre à jour une release GitHub'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build macOS (Universal DMG + ZIP)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build macOS Installer (.dmg & .zip)
+        run: npx vite build && npx electron-builder --mac -c.directories.output=release-mac --publish never
+
+      - name: Upload macOS Installer Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eldersea-mac-installer
+          path: |
+            release-mac/*.dmg
+            release-mac/*.dmg.blockmap
+            release-mac/*.zip
+            release-mac/*.yml
+
+  build-win:
+    name: Build Windows (NSIS Setup)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build Windows Installer (.exe)
+        run: npx vite build && npx electron-builder --win -c.directories.output=release-win --publish never
+
+      - name: Upload Windows Installer Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: eldersea-win-installer
+          path: |
+            release-win/*.exe
+            release-win/*.exe.blockmap
+            release-win/*.yml
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-win, build-mac]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: eldersea-win-installer
+          path: release-assets
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: eldersea-mac-installer
+          path: release-assets
+
+      - name: Determine release version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ElderSea Launcher - V${{ steps.meta.outputs.version }}
+          files: |
+            release-assets/*.exe
+            release-assets/*.exe.blockmap
+            release-assets/*.dmg
+            release-assets/*.dmg.blockmap
+            release-assets/*.zip
+            release-assets/*.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

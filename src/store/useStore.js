@@ -109,7 +109,7 @@ export const useSettingsStore = create(
       launchOnStartup: false,
       backgroundMode: true,
       showConsole: false,
-      installPath: 'C:\\Users\\User\\AppData\\Roaming\\.eldersea',
+      installPath: '',
       setRam: (ram) => set({ ram }),
       setResolution: (resolution) => set({ resolution }),
       setLanguage: (language) => set({ language }),
