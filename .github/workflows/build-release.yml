@@ -6,6 +6,11 @@ on:
       - main
     tags:
       - 'v*'
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.github/signpath/**'
+      - '.gitignore'
   workflow_dispatch:
     inputs:
       publish_release:
