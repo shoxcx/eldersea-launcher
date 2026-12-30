@@ -1,16 +1,49 @@
-# React + Vite
+# ElderSea Launcher
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Open-source desktop launcher for the **ElderSea RPG** modded Minecraft 1.20.1 (Forge) server, built with Electron, React, and Vite.
 
-Currently, two official plugins are available:
+- **Website**: https://eldersea.tekao.fr
+- **Releases**: https://github.com/shoxcx/eldersea-launcher/releases
+- **License**: [MIT License](LICENSE)
+- **Code signing policy**: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)
+- **Privacy policy**: [PRIVACY.md](PRIVACY.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Download
 
-## React Compiler
+Download the latest Windows (`.exe`) and macOS (`.dmg` / `.zip`) installers from the [GitHub Releases page](https://github.com/shoxcx/eldersea-launcher/releases/latest) or the [official website](https://eldersea.tekao.fr).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-## Expanding the ESLint configuration
+## Code signing policy
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Committers and reviewers**: [@shoxcx](https://github.com/shoxcx)
+- **Approvers**: [@shoxcx](https://github.com/shoxcx)
+- Full policy & build provenance: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)
+- Privacy policy: [PRIVACY.md](PRIVACY.md)
+
+## Features
+
+- Automated Java 17 provisioning and Forge 1.20.1 modpack synchronization
+- Account login, multi-account switching, and friends/chat integration
+- Built-in screenshot gallery, server status, and configurable game window resolution
+- Cross-platform builds for Windows (`.exe` NSIS installer) and macOS (`.dmg` / `.zip` Universal) via GitHub Actions
+- Differential auto-updates powered by `electron-updater`
+
+## Development & Local Build
+
+```bash
+npm install
+npm run dev
+```
+
+Build installers locally:
+
+```bash
+# Windows NSIS installer
+npm run build && npx electron-builder --win --publish never
+
+# macOS Universal DMG/ZIP
+npm run build && npx electron-builder --mac --publish never
+```

@@ -70,7 +70,47 @@ jobs:
 
       - name: Build Windows Installer (.exe)
         shell: bash
+        env:
+          WIN_CSC_LINK: ""
+          WIN_CSC_KEY_PASSWORD: ""
+          CSC_LINK: ""
+          CSC_KEY_PASSWORD: ""
         run: npx vite build && npx electron-builder --win --config.directories.output=release-win --publish never
+
+      - name: Upload Unsigned Windows Installer for SignPath
+        id: upload_unsigned_win
+        uses: actions/upload-artifact@v4
+        with:
+          name: eldersea-win-unsigned
+          path: release-win/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Submit Windows Installer to SignPath Foundation
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release || vars.SIGNPATH_SIGN_ALL_BUILDS == 'true') }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'eldersea-launcher' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || ((startsWith(github.ref, 'refs/tags/v') || inputs.publish_release) && 'release-signing' || 'test-signing') }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload_unsigned_win.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: release-win-signed
+
+      - name: Replace Unsigned Installer & Refresh Blockmap / latest.yml
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' && (startsWith(github.ref, 'refs/tags/v') || inputs.publish_release || vars.SIGNPATH_SIGN_ALL_BUILDS == 'true') }}
+        shell: bash
+        run: |
+          SIGNED_EXE=$(find release-win-signed -type f -name '*.exe' | head -n 1)
+          TARGET_EXE=$(find release-win -maxdepth 1 -type f -name '*.exe' | head -n 1)
+          if [ -z "$SIGNED_EXE" ] || [ -z "$TARGET_EXE" ]; then
+            echo "Signed or target .exe not found"
+            exit 1
+          fi
+          cp -f "$SIGNED_EXE" "$TARGET_EXE"
+          node scripts/update-win-manifest.mjs release-win
 
       - name: Upload Windows Installer Artifacts
         uses: actions/upload-artifact@v4

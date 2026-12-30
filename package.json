@@ -4,6 +4,12 @@
   "version": "1.6.39",
   "description": "ElderSea Minecraft Launcher",
   "author": "Flores Studio Team",
+  "license": "MIT",
+  "homepage": "https://eldersea.tekao.fr",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shoxcx/eldersea-launcher.git"
+  },
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -33,13 +39,24 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis",
-      "icon": "public/logoapp.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
       "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
       "shortcutName": "ElderSea"
     },
     "mac": {
