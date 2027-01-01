@@ -13,14 +13,18 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     this.setState({ errorInfo });
-    console.error("ErrorBoundary caught an error", error, errorInfo);
+    console.error('ErrorBoundary caught an error', error, errorInfo);
   }
 
   handleCopy = () => {
     const errText = `${this.state.error}\n\n${this.state.errorInfo?.componentStack}`;
     navigator.clipboard.writeText(errText);
     if (window.showElderAlert) {
-      window.showElderAlert('Les informations d\'erreur ont été copiées dans le presse-papiers.', 'success', 'COPIÉ');
+      window.showElderAlert(
+        "Les informations d'erreur ont été copiées dans le presse-papiers.",
+        'success',
+        'Copié'
+      );
     } else {
       alert('Erreur copiée dans le presse-papier !');
     }
@@ -33,92 +37,107 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 99999,
-          background: 'rgba(5, 7, 10, 0.95)', backdropFilter: 'blur(15px)',
-          display: 'flex', justifyContent: 'center', alignItems: 'center',
-          fontFamily: 'Outfit, sans-serif'
-        }}>
-          <div className="glass-panel" style={{
-            width: '100%', maxWidth: '600px', background: 'var(--bg-card, #12182b)',
-            border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: '16px',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.85), 0 0 20px rgba(239, 68, 68, 0.2)',
-            padding: '30px', position: 'relative', display: 'flex', flexDirection: 'column',
-            gap: '20px', animation: 'fadeIn 0.3s ease', color: 'white'
-          }}>
-            <button 
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99999,
+            background: 'rgba(5, 6, 8, 0.9)',
+            backdropFilter: 'blur(18px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: '20px',
+            fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif"
+          }}
+        >
+          <div
+            className="spatial-modal-shell"
+            style={{
+              width: '100%',
+              maxWidth: '580px',
+              borderColor: 'rgba(248, 113, 113, 0.36)',
+              padding: '28px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '18px',
+              color: '#ffffff'
+            }}
+          >
+            <button
+              type="button"
               onClick={this.handleClose}
-              style={{
-                position: 'absolute', top: '15px', right: '15px',
-                background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
-                color: 'var(--text-dim, #9ca3af)', cursor: 'pointer', borderRadius: '50%',
-                width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.2s ease'
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.background = 'rgba(239,68,68,0.2)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-dim, #9ca3af)'; e.currentTarget.style.background = 'rgba(0,0,0,0.3)'; }}
+              className="icon-pill-btn"
+              style={{ position: 'absolute', top: '16px', right: '16px' }}
             >
               <X size={16} />
             </button>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-              <div style={{
-                background: 'rgba(239, 68, 68, 0.15)', padding: '15px', borderRadius: '50%',
-                color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                <AlertTriangle size={32} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div
+                style={{
+                  background: 'rgba(248, 113, 113, 0.14)',
+                  border: '1px solid rgba(248, 113, 113, 0.32)',
+                  width: '46px',
+                  height: '46px',
+                  borderRadius: '14px',
+                  color: '#f87171',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <AlertTriangle size={24} />
               </div>
               <div>
-                <h2 className="cinzel" style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#f8fafc', letterSpacing: '1px' }}>
-                  ERREUR CRITIQUE
+                <h2 style={{ margin: 0, fontSize: '19px', fontWeight: 600, color: '#ffffff' }}>
+                  Erreur inattendue
                 </h2>
-                <div style={{ fontSize: '13px', color: '#fca5a5', marginTop: '4px' }}>
-                  L'application a rencontré un problème inattendu.
+                <div style={{ fontSize: '12.5px', color: 'rgba(255,255,255,0.6)', marginTop: '3px' }}>
+                  L'interface a rencontré un problème lors de l'affichage.
                 </div>
               </div>
             </div>
 
-            <div style={{
-              background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(239,68,68,0.2)',
-              borderRadius: '8px', padding: '15px', fontSize: '12px', color: '#fca5a5',
-              maxHeight: '200px', overflowY: 'auto', fontFamily: 'monospace',
-              wordBreak: 'break-all'
-            }} className="custom-scrollbar">
-              <div style={{ fontWeight: 700, marginBottom: '8px' }}>{this.state.error && this.state.error.toString()}</div>
-              <div style={{ opacity: 0.8, whiteSpace: 'pre-wrap' }}>
+            <div
+              className="selectable-text font-mono-tech"
+              style={{
+                background: '#050608',
+                border: '1px solid rgba(248, 113, 113, 0.22)',
+                borderRadius: '14px',
+                padding: '14px',
+                fontSize: '12px',
+                color: '#fecaca',
+                maxHeight: '200px',
+                overflowY: 'auto',
+                wordBreak: 'break-all'
+              }}
+            >
+              <div style={{ fontWeight: 700, marginBottom: '8px' }}>
+                {this.state.error && this.state.error.toString()}
+              </div>
+              <div style={{ opacity: 0.78, whiteSpace: 'pre-wrap' }}>
                 {this.state.errorInfo && this.state.errorInfo.componentStack}
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '15px', marginTop: '10px' }}>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button
+                type="button"
                 onClick={this.handleCopy}
-                style={{
-                  flex: 1, padding: '14px', background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px',
-                  color: 'white', fontWeight: 700, fontSize: '12px', letterSpacing: '1px',
-                  textTransform: 'uppercase', cursor: 'pointer', display: 'flex',
-                  alignItems: 'center', justifyContent: 'center', gap: '8px',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.1)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; }}
+                className="frosted-secondary-btn"
+                style={{ flex: 1 }}
               >
-                <Copy size={16} /> Copier l'erreur
+                <Copy size={15} /> Copier l'erreur
               </button>
               <button
+                type="button"
                 onClick={this.handleClose}
-                style={{
-                  flex: 1, padding: '14px', background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
-                  border: '1px solid #f87171', borderRadius: '8px',
-                  color: 'white', fontWeight: 800, fontSize: '12px', letterSpacing: '1px',
-                  textTransform: 'uppercase', cursor: 'pointer', display: 'flex',
-                  alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 4px 15px rgba(239, 68, 68, 0.4)',
-                  transition: 'all 0.2s ease'
-                }}
+                className="frosted-primary-btn"
+                style={{ flex: 1 }}
               >
-                Fermer
+                Continuer
               </button>
             </div>
           </div>

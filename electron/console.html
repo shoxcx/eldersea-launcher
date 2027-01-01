@@ -1,22 +1,17 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>ElderSea - Console de Lancement</title>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <title>ElderSea - Console</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-dark: #090c10;
-      --bg-panel: #111720;
-      --bg-card: #161e29;
-      --purple: #d4af37; /* Gold */
-      --purple-light: #f3e5ab; /* Light gold */
-      --crystal: #f8f3d4; /* Bone white */
-      --border: rgba(212, 175, 55, 0.15);
-      --border-bright: rgba(212, 175, 55, 0.4);
-      --text-primary: #cbd5e1; /* Silver */
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
+      --bg-void: #050608;
+      --bg-surface: rgba(18, 20, 26, 0.92);
+      --border: rgba(255, 255, 255, 0.11);
+      --text-primary: #f5f6f8;
+      --text-muted: rgba(255, 255, 255, 0.55);
+      --pill-solid: #eceeef;
     }
 
     * {
@@ -27,8 +22,8 @@
     }
 
     body {
-      font-family: 'Outfit', sans-serif;
-      background: linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-dark) 100%);
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(160deg, #050608 0%, #090b0f 100%);
       color: var(--text-primary);
       height: 100vh;
       overflow: hidden;
@@ -37,10 +32,9 @@
       border: 1px solid var(--border);
     }
 
-    /* ── TITLE BAR ── */
     .title-bar {
-      height: 44px;
-      background: var(--bg-dark);
+      height: 48px;
+      background: rgba(12, 14, 18, 0.9);
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
@@ -54,106 +48,78 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 1px;
-      color: var(--purple-light);
-      text-transform: uppercase;
+      font-weight: 600;
+      font-size: 13.5px;
+      color: #ffffff;
     }
 
     .title-brand img {
-      width: 18px;
-      height: 18px;
+      width: 20px;
+      height: 20px;
+      object-fit: contain;
     }
 
     .window-controls {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       -webkit-app-region: no-drag;
     }
 
     .control-btn {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 13px;
       cursor: pointer;
-      border: none;
-      outline: none;
-      transition: transform 0.2s ease;
-    }
-
-    .control-btn.minimize {
-      background: #eab308;
-    }
-
-    .control-btn.close {
-      background: #ef4444;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.18s ease;
     }
 
     .control-btn:hover {
-      transform: scale(1.2);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
     }
 
-    /* ── LOGS WRAPPER ── */
+    .control-btn.close:hover {
+      background: rgba(239, 68, 68, 0.28);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fecaca;
+    }
+
     .logs-container {
       flex: 1;
-      padding: 16px;
+      padding: 14px 16px;
       overflow-y: auto;
-      background: #05070a;
-      border: 1px solid rgba(255, 255, 255, 0.02);
+      background: #040507;
+      border: 1px solid rgba(255, 255, 255, 0.08);
       margin: 12px;
-      border-radius: 8px;
-      font-family: 'Consolas', 'Courier New', monospace;
-      font-size: 12.5px;
+      border-radius: 16px;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 12px;
       line-height: 1.6;
       white-space: pre-wrap;
       word-break: break-all;
     }
 
-    /* ── Scrollbars ── */
-    .logs-container::-webkit-scrollbar {
-      width: 6px;
-    }
-    .logs-container::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    .logs-container::-webkit-scrollbar-thumb {
-      background: var(--border-bright);
-      border-radius: 10px;
-    }
-    .logs-container::-webkit-scrollbar-thumb:hover {
-      background: var(--purple);
-    }
+    .logs-container::-webkit-scrollbar { width: 6px; }
+    .logs-container::-webkit-scrollbar-track { background: transparent; }
+    .logs-container::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
 
-    /* ── Syntax highlighting ── */
-    .log-line {
-      display: block;
-      margin-bottom: 2px;
-      color: #94a3b8;
-    }
-    .log-info {
-      color: #cbd5e1;
-    }
-    .log-warn {
-      color: #f3e5ab; /* gold */
-      background: rgba(212, 175, 55, 0.05);
-    }
-    .log-error {
-      color: #fca5a5; /* crimson/red */
-      background: rgba(239, 68, 68, 0.08);
-      font-weight: 600;
-    }
-    .log-system {
-      color: var(--purple);
-      font-weight: 700;
-      letter-spacing: 0.5px;
-    }
+    .log-line { display: block; margin-bottom: 2px; color: rgba(255, 255, 255, 0.72); }
+    .log-info { color: rgba(255, 255, 255, 0.78); }
+    .log-warn { color: #fcd34d; background: rgba(251, 191, 36, 0.05); }
+    .log-error { color: #fca5a5; background: rgba(248, 113, 113, 0.08); font-weight: 500; }
+    .log-system { color: #ffffff; font-weight: 600; }
 
-    /* ── UTILITY FOOTER BAR ── */
     .footer {
-      height: 48px;
+      height: 52px;
       border-top: 1px solid var(--border);
-      background: var(--bg-dark);
+      background: rgba(12, 14, 18, 0.9);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -166,58 +132,45 @@
     .footer-actions {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 10px;
     }
 
     .footer-btn {
-      background: rgba(255,255,255,0.03);
-      border: 1px solid var(--border);
-      color: var(--purple-light);
-      padding: 6px 12px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 600;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
       cursor: pointer;
-      font-family: 'Outfit', sans-serif;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      transition: all 0.2s ease;
+      transition: all 0.18s ease;
     }
 
     .footer-btn:hover {
-      background: var(--purple);
-      color: #111;
-      border-color: var(--purple-light);
+      background: var(--pill-solid);
+      color: #111317;
+      border-color: var(--pill-solid);
     }
 
     .status-indicator {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-family: 'Outfit', sans-serif;
-      font-weight: 600;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      font-weight: 500;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.85);
     }
 
     .status-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #d4af37;
-      box-shadow: 0 0 8px #d4af37;
+      background: rgba(255, 255, 255, 0.4);
     }
 
-    .status-dot.active {
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
-    }
-
-    .status-dot.crashed {
-      background: #ef4444;
-      box-shadow: 0 0 8px #ef4444;
-    }
+    .status-dot.active { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+    .status-dot.crashed { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.7); }
 
     .autoscroll-toggle {
       display: flex;
@@ -225,36 +178,30 @@
       gap: 6px;
       cursor: pointer;
       user-select: none;
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 11.5px;
       color: var(--text-muted);
-      text-transform: uppercase;
     }
 
     .autoscroll-toggle input {
-      accent-color: var(--purple);
+      accent-color: #eceeef;
       cursor: pointer;
     }
   </style>
 </head>
 <body>
-
-  <!-- Custom Title Bar -->
   <div class="title-bar">
     <div class="title-brand">
       <img id="logo-img" src="../public/logoapp.png" alt="Logo">
-      <span>ElderSea Console</span>
+      <span>Console ElderSea</span>
     </div>
     <div class="window-controls">
-      <button class="control-btn minimize" id="btn-minimize"></button>
-      <button class="control-btn close" id="btn-close"></button>
+      <button class="control-btn minimize" id="btn-minimize" title="Réduire">—</button>
+      <button class="control-btn close" id="btn-close" title="Fermer">×</button>
     </div>
   </div>
 
-  <!-- Logs Container -->
   <div class="logs-container" id="logs-box"></div>
 
-  <!-- Footer -->
   <div class="footer">
     <div class="status-indicator">
       <div class="status-dot" id="status-indicator-dot"></div>
@@ -263,7 +210,7 @@
     <div class="footer-actions">
       <label class="autoscroll-toggle">
         <input type="checkbox" id="chk-autoscroll" checked>
-        <span>Défilement Auto</span>
+        <span>Défilement auto</span>
       </label>
       <button class="footer-btn" id="btn-copy">Copier</button>
       <button class="footer-btn" id="btn-clear">Effacer</button>
@@ -275,16 +222,11 @@
     const fs = require('fs');
     const path = require('path');
 
-    // Résolution dynamique du logo de la console
     const logoImg = document.getElementById('logo-img');
     if (logoImg) {
       const devLogo = path.join(__dirname, '../public/logoapp.png');
       const prodLogo = path.join(__dirname, '../dist/logoapp.png');
-      if (fs.existsSync(prodLogo)) {
-        logoImg.src = prodLogo;
-      } else {
-        logoImg.src = devLogo;
-      }
+      logoImg.src = fs.existsSync(prodLogo) ? prodLogo : devLogo;
     }
 
     const logsBox = document.getElementById('logs-box');
@@ -292,7 +234,6 @@
     const statusText = document.getElementById('status-indicator-text');
     const statusDot = document.getElementById('status-indicator-dot');
 
-    // Titlebar buttons
     document.getElementById('btn-minimize').addEventListener('click', () => {
       ipcRenderer.send('console-window-control', 'minimize');
     });
@@ -300,7 +241,6 @@
       ipcRenderer.send('console-window-control', 'close');
     });
 
-    // Action buttons
     document.getElementById('btn-clear').addEventListener('click', () => {
       logsBox.innerHTML = '';
       appendSystemLog('Console effacée.');
@@ -310,17 +250,13 @@
       const text = logsBox.innerText;
       navigator.clipboard.writeText(text).then(() => {
         appendSystemLog('Logs copiés dans le presse-papiers.');
-      }).catch(err => {
-        console.error('Copy failed:', err);
-      });
+      }).catch(() => {});
     });
 
-    // Formatting rules
     function formatLogLine(text) {
       if (!text) return '';
       const lineSpan = document.createElement('span');
       lineSpan.className = 'log-line';
-
       const lowerText = text.toLowerCase();
       if (lowerText.includes('[error]') || lowerText.includes('[severe]') || lowerText.includes('exception') || lowerText.includes('failed')) {
         lineSpan.classList.add('log-error');
@@ -329,7 +265,6 @@
       } else {
         lineSpan.classList.add('log-info');
       }
-
       lineSpan.textContent = text;
       return lineSpan;
     }
@@ -343,19 +278,14 @@
     }
 
     function scrollToBottom() {
-      if (chkAutoscroll.checked) {
-        logsBox.scrollTop = logsBox.scrollHeight;
-      }
+      if (chkAutoscroll.checked) logsBox.scrollTop = logsBox.scrollHeight;
     }
 
-    // IPC Events
     ipcRenderer.on('init-logs', (event, logs) => {
       logsBox.innerHTML = '';
       appendSystemLog('Connexion à la console établie.');
       if (logs && logs.length > 0) {
-        logs.forEach(log => {
-          logsBox.appendChild(formatLogLine(log));
-        });
+        logs.forEach(log => logsBox.appendChild(formatLogLine(log)));
       }
       scrollToBottom();
     });
@@ -372,7 +302,7 @@
         statusText.textContent = "Jeu en cours d'exécution";
       } else if (status === 'crashed') {
         statusDot.classList.add('crashed');
-        statusText.textContent = "Jeu arrêté anormalement (Crash)";
+        statusText.textContent = "Jeu arrêté anormalement";
       } else {
         statusText.textContent = "Jeu arrêté";
       }

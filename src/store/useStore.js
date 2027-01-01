@@ -7,21 +7,33 @@ export const useAuthStore = create(
       user: null,
       isLoggedIn: false,
       accounts: [],
-      login: (pseudo, email = 'player@eldersea.io', createdAt = null) => {
+      login: (pseudoOrObj, email = 'player@eldersea.io', createdAt = null, extra = {}) => {
         const currentAccounts = get().accounts || [];
-        const accountObj = { 
-          pseudo, 
-          email: email || 'player@eldersea.io', 
-          createdAt: createdAt || new Date().toLocaleDateString(),
+        const baseObj =
+          typeof pseudoOrObj === 'object' && pseudoOrObj !== null
+            ? {
+                ...pseudoOrObj,
+                pseudo: pseudoOrObj.pseudo,
+                email: pseudoOrObj.email || 'player@eldersea.io',
+                createdAt: pseudoOrObj.createdAt || new Date().toLocaleDateString()
+              }
+            : {
+                pseudo: pseudoOrObj,
+                email: email || 'player@eldersea.io',
+                createdAt: createdAt || new Date().toLocaleDateString(),
+                ...extra
+              };
+        const accountObj = {
           isPremium: true,
+          ...baseObj,
           lastUsed: Date.now()
         };
         const filtered = currentAccounts.filter(
-          a => (a.pseudo || '').toLowerCase() !== (pseudo || '').toLowerCase()
+          a => (a.pseudo || '').toLowerCase() !== (accountObj.pseudo || '').toLowerCase()
         );
         const newAccounts = [accountObj, ...filtered];
-        set({ 
-          user: accountObj, 
+        set({
+          user: accountObj,
           isLoggedIn: true,
           accounts: newAccounts
         });
@@ -110,6 +122,7 @@ export const useSettingsStore = create(
       backgroundMode: true,
       showConsole: false,
       installPath: '',
+      seasonalMode: 'auto',
       setRam: (ram) => set({ ram }),
       setResolution: (resolution) => set({ resolution }),
       setLanguage: (language) => set({ language }),
@@ -117,6 +130,7 @@ export const useSettingsStore = create(
       setBackgroundMode: (backgroundMode) => set({ backgroundMode }),
       setShowConsole: (showConsole) => set({ showConsole }),
       setInstallPath: (installPath) => set({ installPath }),
+      setSeasonalMode: (seasonalMode) => set({ seasonalMode }),
     }),
     { 
       name: 'eldersea-settings',

@@ -1,5 +1,5 @@
 const rawApiUrl = import.meta.env.VITE_API_URL || 'https://eldersea.tekao.fr';
-const API_BASE = rawApiUrl.replace(/\/+api\/?$/, '').replace(/\/+$/, '');
+export const API_BASE = rawApiUrl.replace(/\/+api\/?$/, '').replace(/\/+$/, '');
 
 export async function hashPassword(pwd) {
   const msgUint8 = new TextEncoder().encode(pwd);
@@ -10,19 +10,19 @@ export async function hashPassword(pwd) {
 
 async function parseApiResponse(response, fallbackMsg = "Une erreur est survenue") {
   const contentType = response.headers.get('content-type') || '';
-  let data = null;
+  let data;
 
   if (contentType.includes('application/json')) {
     try {
       data = await response.json();
-    } catch (e) {
+    } catch {
       data = null;
     }
   } else {
     try {
       const text = await response.text();
       data = JSON.parse(text);
-    } catch (e) {
+    } catch {
       data = null;
     }
   }
@@ -144,6 +144,83 @@ export const firebaseService = {
       return response.ok;
     } catch (e) {
       return handleFetchError(e, "Password update");
+    }
+  },
+
+  // Sync rank via RCON/LuckPerms when available and fetch fresh profile details
+  async syncAndFetchLiveUser(pseudo) {
+    if (!pseudo) return null;
+    const cleanPseudo = String(pseudo).trim();
+    const targetL = cleanPseudo.toLowerCase();
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      await fetch(`${API_BASE}/api/users/sync-ranks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pseudo: cleanPseudo }),
+        signal: ctrl.signal
+      }).catch(() => {});
+      clearTimeout(timer);
+    } catch {
+      /* ignore sync timeout if MC server is offline */
+    }
+
+    try {
+      const listRes = await fetch(`${API_BASE}/api/users?t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      if (!listRes.ok) return null;
+      const allUsers = await listRes.json();
+      if (!Array.isArray(allUsers)) return null;
+      const matched = allUsers.find(
+        (u) => u && u.pseudo && u.pseudo.trim().toLowerCase() === targetL
+      );
+      if (!matched) return null;
+
+      if (matched.id) {
+        try {
+          const detailRes = await fetch(`${API_BASE}/api/users/${matched.id}?t=${Date.now()}`, {
+            cache: 'no-store'
+          });
+          if (detailRes.ok) {
+            const detail = await detailRes.json();
+            if (detail && detail.pseudo) return detail;
+          }
+        } catch {
+          /* fall back to matched row */
+        }
+      }
+      return matched;
+    } catch {
+      return null;
+    }
+  },
+
+  async getShopItems() {
+    try {
+      const res = await fetch(`${API_BASE}/api/shop/items?t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async checkoutShop(userId, items) {
+    try {
+      const res = await fetch(`${API_BASE}/api/shop/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, items })
+      });
+      return await parseApiResponse(res, 'Erreur lors du paiement');
+    } catch (e) {
+      return handleFetchError(e, 'Shop checkout');
     }
   }
 };

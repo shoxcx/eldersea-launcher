@@ -706,6 +706,35 @@ ipcMain.handle('check-mojang', async (event, pseudo) => {
   });
 });
 
+function normalizeHostedImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  return rawUrl
+    .trim()
+    .replace(/^https?:\/\/eldersea\.tekao\.fr\/uploads\//i, 'https://eldersea.tekao.fr/api/uploads/');
+}
+
+async function verifyHostedImageUrl(url) {
+  if (!url) return false;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Range: 'bytes=0-128',
+        'User-Agent': 'ElderSea-Launcher/1.0'
+      },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return false;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    return contentType.startsWith('image/');
+  } catch {
+    return false;
+  }
+}
+
 ipcMain.handle('upload-image-to-web', async (event, payload) => {
   try {
     let { base64Data, filename, mimeType, filePath } = payload || {};
@@ -744,10 +773,10 @@ ipcMain.handle('upload-image-to-web', async (event, payload) => {
       sanitizedName += detectedExt;
     }
 
-    // 1. Essai 1 : Serveur ElderSea officiel (si disponible)
+    // 1. Essai 1 : Serveur ElderSea officiel (/api/uploads/... vérifié image/*)
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
+      const timeout = setTimeout(() => controller.abort(), 25000);
 
       const res = await fetch('https://eldersea.tekao.fr/api/upload', {
         method: 'POST',
@@ -763,14 +792,50 @@ ipcMain.handle('upload-image-to-web', async (event, payload) => {
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.url) {
-          console.log('[UPLOAD] Image hébergée sur ElderSea Cloud:', data.url);
-          return { success: true, url: data.url };
+          const resolvedUrl = normalizeHostedImageUrl(data.url);
+          if (await verifyHostedImageUrl(resolvedUrl)) {
+            console.log('[UPLOAD] Image hébergée sur ElderSea Cloud:', resolvedUrl);
+            return { success: true, url: resolvedUrl };
+          }
+        }
+      } else {
+        console.warn('[UPLOAD ELDERSEA HTTP]', res.status);
+      }
+    } catch (primaryErr) {
+      console.warn('[UPLOAD ELDERSEA FAIL]', primaryErr.message);
+    }
+
+    // 2. Essai 2 : Catbox.moe (Hébergement permanent sans expiration)
+    try {
+      const catboxCtrl = new AbortController();
+      const catboxTimer = setTimeout(() => catboxCtrl.abort(), 25000);
+      const catboxFd = new FormData();
+      catboxFd.append('reqtype', 'fileupload');
+      catboxFd.append('fileToUpload', new Blob([buffer], { type: effectiveMime }), sanitizedName);
+      const catboxRes = await fetch('https://catbox.moe/user/api.php', {
+        method: 'POST',
+        body: catboxFd,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        },
+        signal: catboxCtrl.signal
+      });
+      clearTimeout(catboxTimer);
+      if (catboxRes.ok) {
+        const textUrl = (await catboxRes.text() || '').trim();
+        if (textUrl.startsWith('https://') && (await verifyHostedImageUrl(textUrl))) {
+          console.log('[UPLOAD] Image hébergée de façon permanente sur Catbox:', textUrl);
+          return { success: true, url: textUrl };
         }
       }
-    } catch (primaryErr) {}
+    } catch (catboxErr) {
+      console.warn('[UPLOAD CATBOX FAIL]', catboxErr.message);
+    }
 
-    // 2. Essai 2 : Cloud Kappa (Hébergement permanent ultra-rapide, direct et vérifié)
+    // 3. Essai 3 : Cloud Kappa (Miroir permanent secondaire vérifié)
     try {
+      const kCtrl = new AbortController();
+      const kTimer = setTimeout(() => kCtrl.abort(), 25000);
       const kappaFd = new FormData();
       kappaFd.append('file', new Blob([buffer], { type: effectiveMime }), sanitizedName);
       const kRes = await fetch('https://kappa.lol/api/upload', {
@@ -778,40 +843,22 @@ ipcMain.handle('upload-image-to-web', async (event, payload) => {
         body: kappaFd,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        }
+        },
+        signal: kCtrl.signal
       });
+      clearTimeout(kTimer);
       if (kRes.ok) {
         const kData = await kRes.json();
         if (kData && kData.link) {
           const directUrl = kData.link.endsWith(detectedExt) ? kData.link : `${kData.link}${detectedExt}`;
-          console.log('[UPLOAD] Image hébergée avec succès sur Kappa :', directUrl);
-          return { success: true, url: directUrl };
+          if (await verifyHostedImageUrl(directUrl)) {
+            console.log('[UPLOAD] Image hébergée avec succès sur Kappa:', directUrl);
+            return { success: true, url: directUrl };
+          }
         }
       }
     } catch (kErr) {
-      console.warn('[UPLOAD KAPPA FALLBACK FAIL]', kErr.message);
-    }
-
-    // 3. Essai 3 : Cloud Uguu (Miroir haute disponibilité direct et vérifié)
-    try {
-      const uguuFd = new FormData();
-      uguuFd.append('files[]', new Blob([buffer], { type: effectiveMime }), sanitizedName);
-      const uguuRes = await fetch('https://uguu.se/upload', {
-        method: 'POST',
-        body: uguuFd,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-        }
-      });
-      if (uguuRes.ok) {
-        const uData = await uguuRes.json();
-        if (uData && uData.success && uData.files && uData.files[0] && uData.files[0].url) {
-          console.log('[UPLOAD] Image hébergée avec succès sur Uguu :', uData.files[0].url);
-          return { success: true, url: uData.files[0].url };
-        }
-      }
-    } catch (uguuErr) {
-      console.error('[UPLOAD UGUU ERROR]', uguuErr.message);
+      console.warn('[UPLOAD KAPPA FAIL]', kErr.message);
     }
 
     throw new Error("Impossible d'héberger l'image sur les serveurs disponibles.");
@@ -2369,49 +2416,38 @@ function saveLocalFriendsData(data) {
   }
 }
 
-function mergeFriendsData(remoteData, localData) {
-  const result = {
-    requests: [],
-    friends: [],
-    messages: []
-  };
-
+function sanitizeFriendsDb(raw) {
+  const result = { requests: [], friends: [], messages: [] };
+  const friendPairs = new Set();
   const requestsMap = new Map();
-  const friendsMap = new Map();
   const messagesMap = new Map();
 
-  const addReq = (r) => {
-    if (!r || !r.from || !r.to) return;
-    const key = `${r.from.toLowerCase()}->${r.to.toLowerCase()}`;
-    if (!requestsMap.has(key)) requestsMap.set(key, r);
-  };
-
-  const addFriend = (f) => {
+  (Array.isArray(raw?.friends) ? raw.friends : []).forEach((f) => {
     if (!f || !f.user1 || !f.user2) return;
-    const [u1, u2] = [f.user1.toLowerCase(), f.user2.toLowerCase()].sort();
+    const [u1, u2] = [f.user1.trim().toLowerCase(), f.user2.trim().toLowerCase()].sort();
     const key = `${u1}<->${u2}`;
-    if (!friendsMap.has(key)) friendsMap.set(key, f);
-  };
+    if (!friendPairs.has(key)) {
+      friendPairs.add(key);
+      result.friends.push(f);
+    }
+  });
 
-  const addMsg = (m) => {
+  (Array.isArray(raw?.requests) ? raw.requests : []).forEach((r) => {
+    if (!r || !r.from || !r.to) return;
+    const [a, b] = [r.from.trim().toLowerCase(), r.to.trim().toLowerCase()].sort();
+    if (friendPairs.has(`${a}<->${b}`)) return;
+    const dirKey = `${r.from.trim().toLowerCase()}->${r.to.trim().toLowerCase()}`;
+    if (!requestsMap.has(dirKey)) requestsMap.set(dirKey, r);
+  });
+
+  (Array.isArray(raw?.messages) ? raw.messages : []).forEach((m) => {
     if (!m || !m.from || !m.to || !m.message) return;
     const key = `${m.from}_${m.to}_${m.timestamp}_${m.message}`;
     if (!messagesMap.has(key)) messagesMap.set(key, m);
-  };
-
-  (localData?.requests || []).forEach(addReq);
-  (remoteData?.requests || []).forEach(addReq);
-
-  (localData?.friends || []).forEach(addFriend);
-  (remoteData?.friends || []).forEach(addFriend);
-
-  (localData?.messages || []).forEach(addMsg);
-  (remoteData?.messages || []).forEach(addMsg);
+  });
 
   result.requests = Array.from(requestsMap.values());
-  result.friends = Array.from(friendsMap.values());
   result.messages = Array.from(messagesMap.values()).sort((a, b) => a.timestamp - b.timestamp);
-
   return result;
 }
 
@@ -2419,10 +2455,10 @@ async function fetchCloudFriendsData() {
   const localData = getLocalFriendsData();
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch('https://eldersea.tekao.fr/api/users/12', {
+    const timeoutId = setTimeout(() => controller.abort(), 4500);
+    const res = await fetch(`https://eldersea.tekao.fr/api/users/12?t=${Date.now()}`, {
       signal: controller.signal,
-      headers: { 'Accept': 'application/json' }
+      headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
     });
     clearTimeout(timeoutId);
     if (res.ok) {
@@ -2431,25 +2467,30 @@ async function fetchCloudFriendsData() {
         try {
           const parsed = JSON.parse(user.bio);
           if (parsed && typeof parsed === 'object') {
-            const merged = mergeFriendsData(parsed, localData);
-            saveLocalFriendsData(merged);
-            return merged;
+            const cleanRemote = sanitizeFriendsDb({
+              requests: parsed.requests || [],
+              friends: parsed.friends || [],
+              messages: [...(localData.messages || []), ...(parsed.messages || [])]
+            });
+            saveLocalFriendsData(cleanRemote);
+            return cleanRemote;
           }
         } catch (err) {}
       }
     }
   } catch (e) {}
 
-  return localData;
+  return sanitizeFriendsDb(localData);
 }
 
-async function pushCloudFriendsData(data) {
+async function pushCloudFriendsData(rawData) {
+  const data = sanitizeFriendsDb(rawData);
   saveLocalFriendsData(data);
   let pushed = false;
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
     const res = await fetch('https://eldersea.tekao.fr/api/users/12', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -2465,6 +2506,10 @@ async function pushCloudFriendsData(data) {
     console.warn('[FRIENDS CLOUD PUSH ERROR]', e.message);
   }
 
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send('friends-data-updated', data); } catch {}
+  }
+
   return pushed;
 }
 
@@ -2474,34 +2519,33 @@ ipcMain.handle('friends-get-data', async () => {
 
 ipcMain.handle('friends-action', async (event, { action, fromUser, toUser }) => {
   const db = await fetchCloudFriendsData();
-  const fromL = fromUser.toLowerCase();
-  const toL = toUser.toLowerCase();
+  const fromL = (fromUser || '').toLowerCase().trim();
+  const toL = (toUser || '').toLowerCase().trim();
 
   if (action === 'send-request') {
-    // Check if they are already friends
-    const isFriend = db.friends.some(f => 
+    const isFriend = db.friends.some(f =>
       (f.user1.toLowerCase() === fromL && f.user2.toLowerCase() === toL) ||
       (f.user1.toLowerCase() === toL && f.user2.toLowerCase() === fromL)
     );
-    if (isFriend) return db;
+    if (isFriend) return sanitizeFriendsDb(db);
 
-    // Check if toUser already requested fromUser (mutual add)
-    const reverseReqIndex = db.requests.findIndex(r => 
+    const hasReverse = db.requests.some(r =>
       r.from.toLowerCase() === toL && r.to.toLowerCase() === fromL
     );
 
-    if (reverseReqIndex !== -1) {
-      // Remove that request
-      db.requests.splice(reverseReqIndex, 1);
-      // Create friendship
+    if (hasReverse) {
+      db.requests = db.requests.filter(r => {
+        const rf = r.from.toLowerCase();
+        const rt = r.to.toLowerCase();
+        return !((rf === fromL && rt === toL) || (rf === toL && rt === fromL));
+      });
       db.friends.push({
         user1: fromUser,
         user2: toUser,
         timestamp: Date.now()
       });
     } else {
-      // Create standard outgoing request
-      const exists = db.requests.some(r => 
+      const exists = db.requests.some(r =>
         r.from.toLowerCase() === fromL && r.to.toLowerCase() === toL
       );
       if (!exists) {
@@ -2515,49 +2559,35 @@ ipcMain.handle('friends-action', async (event, { action, fromUser, toUser }) => 
   }
 
   if (action === 'accept-request') {
-    const reqIndex = db.requests.findIndex(r => {
+    const matchedReq = db.requests.find(r => {
       const rf = r.from.toLowerCase();
       const rt = r.to.toLowerCase();
       return (rf === fromL && rt === toL) || (rf === toL && rt === fromL);
     });
-    if (reqIndex !== -1) {
-      const matchedReq = db.requests[reqIndex];
-      db.requests.splice(reqIndex, 1);
-      // Add friendship if not exists
-      const exists = db.friends.some(f => 
-        (f.user1.toLowerCase() === fromL && f.user2.toLowerCase() === toL) ||
-        (f.user1.toLowerCase() === toL && f.user2.toLowerCase() === fromL)
-      );
-      if (!exists) {
-        db.friends.push({
-          user1: matchedReq.to,
-          user2: matchedReq.from,
-          timestamp: Date.now()
-        });
-      }
+    db.requests = db.requests.filter(r => {
+      const rf = r.from.toLowerCase();
+      const rt = r.to.toLowerCase();
+      return !((rf === fromL && rt === toL) || (rf === toL && rt === fromL));
+    });
+    const exists = db.friends.some(f =>
+      (f.user1.toLowerCase() === fromL && f.user2.toLowerCase() === toL) ||
+      (f.user1.toLowerCase() === toL && f.user2.toLowerCase() === fromL)
+    );
+    if (!exists && (matchedReq || (fromUser && toUser))) {
+      db.friends.push({
+        user1: matchedReq ? matchedReq.to : fromUser,
+        user2: matchedReq ? matchedReq.from : toUser,
+        timestamp: Date.now()
+      });
     }
   }
 
-  if (action === 'decline-request') {
-    const reqIndex = db.requests.findIndex(r => {
+  if (action === 'decline-request' || action === 'cancel-request') {
+    db.requests = db.requests.filter(r => {
       const rf = r.from.toLowerCase();
       const rt = r.to.toLowerCase();
-      return (rf === fromL && rt === toL) || (rf === toL && rt === fromL);
+      return !((rf === fromL && rt === toL) || (rf === toL && rt === fromL));
     });
-    if (reqIndex !== -1) {
-      db.requests.splice(reqIndex, 1);
-    }
-  }
-
-  if (action === 'cancel-request') {
-    const reqIndex = db.requests.findIndex(r => {
-      const rf = r.from.toLowerCase();
-      const rt = r.to.toLowerCase();
-      return (rf === fromL && rt === toL) || (rf === toL && rt === fromL);
-    });
-    if (reqIndex !== -1) {
-      db.requests.splice(reqIndex, 1);
-    }
   }
 
   if (action === 'delete-friend') {
@@ -2568,8 +2598,9 @@ ipcMain.handle('friends-action', async (event, { action, fromUser, toUser }) => 
     });
   }
 
-  await pushCloudFriendsData(db);
-  return db;
+  const sanitized = sanitizeFriendsDb(db);
+  await pushCloudFriendsData(sanitized);
+  return sanitized;
 });
 
 ipcMain.handle('friends-send-message', async (event, { fromUser, toUser, text }) => {
@@ -2581,13 +2612,13 @@ ipcMain.handle('friends-send-message', async (event, { fromUser, toUser, text })
     timestamp: Date.now()
   });
 
-  // Limit message history to last 1000 items
   if (db.messages.length > 1000) {
     db.messages = db.messages.slice(db.messages.length - 1000);
   }
 
-  await pushCloudFriendsData(db);
-  return db;
+  const sanitized = sanitizeFriendsDb(db);
+  await pushCloudFriendsData(sanitized);
+  return sanitized;
 });
 
 // ── Live GIF Search via Tenor ──

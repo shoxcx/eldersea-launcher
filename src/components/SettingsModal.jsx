@@ -1,11 +1,30 @@
 import React from 'react';
 import { useSettingsStore } from '../store/useStore';
 import { translations } from '../translations';
-import { X, Cpu, Globe, Monitor, ShieldCheck, RefreshCw } from 'lucide-react';
+import { X, Cpu, Globe, Monitor, ShieldCheck, RefreshCw, Sparkles } from 'lucide-react';
 import CustomDropdown from './CustomDropdown';
+import { getActiveSeasonalEvent } from '../utils/seasonalEvents';
+import packageJson from '../../package.json';
+
+const RAM_PRESETS = [4, 6, 8, 12, 16];
 
 const SettingsModal = ({ onClose }) => {
-  const { ram, setRam, language, setLanguage, launchOnStartup, setLaunchOnStartup, backgroundMode, setBackgroundMode, showConsole, setShowConsole, resolution, setResolution } = useSettingsStore();
+  const {
+    ram,
+    setRam,
+    language,
+    setLanguage,
+    launchOnStartup,
+    setLaunchOnStartup,
+    backgroundMode,
+    setBackgroundMode,
+    showConsole,
+    setShowConsole,
+    resolution,
+    setResolution,
+    seasonalMode,
+    setSeasonalMode
+  } = useSettingsStore();
   const t = translations[language] || translations['fr'];
 
   const [verifying, setVerifying] = React.useState(false);
@@ -13,6 +32,15 @@ const SettingsModal = ({ onClose }) => {
   const [statusText, setStatusText] = React.useState('');
   const [checkingUpdate, setCheckingUpdate] = React.useState(false);
   const [updateStatusText, setUpdateStatusText] = React.useState('');
+  const [todaySeasonalLabel] = React.useState(() => getActiveSeasonalEvent().label);
+
+  React.useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleCheckUpdates = async () => {
     if (checkingUpdate) return;
@@ -39,15 +67,13 @@ const SettingsModal = ({ onClose }) => {
 
   React.useEffect(() => {
     if (window.ipcRenderer) {
-      const handleProgress = (event, data) => {
+      const handleProgress = (_, data) => {
         const pct = Math.round((data.completed / data.total) * 100);
         setProgress(pct);
-        setStatusText(prev => {
+        setStatusText((prev) => {
           const successMsg = t.integrity_success || 'Tous les fichiers sont valides !';
           const errorPrefix = t.integrity_error || 'Échec de la vérification : ';
-          if (prev === successMsg || prev.startsWith(errorPrefix)) {
-            return prev;
-          }
+          if (prev === successMsg || prev.startsWith(errorPrefix)) return prev;
           return `${t.integrity_verifying || 'Vérification en cours...'} (${pct}%)`;
         });
       };
@@ -57,7 +83,7 @@ const SettingsModal = ({ onClose }) => {
         window.ipcRenderer.removeListener('verify-progress', handleProgress);
       };
     }
-  }, [t.integrity_verifying]);
+  }, [t.integrity_verifying, t.integrity_success, t.integrity_error]);
 
   const handleVerifyIntegrity = async () => {
     if (verifying) return;
@@ -71,223 +97,336 @@ const SettingsModal = ({ onClose }) => {
       } else {
         setStatusText(`${t.integrity_error || 'Échec : '}${result.error}`);
       }
-    } catch (err) {
+    } catch {
       setStatusText('Erreur de communication avec le launcher.');
     }
     setVerifying(false);
   };
 
-  const langOptions = [
-    { value: 'fr', label: 'Français' },
-    { value: 'en', label: 'English' }
-  ];
-
   const resOptions = [
-    { value: 'auto', label: language === 'en' ? 'Default (Resizable window)' : 'Par défaut (Fenêtré libre modulable)' },
-    { value: '1280x720', label: '1280 x 720 (HD - Fenêtré)' },
-    { value: '1600x900', label: '1600 x 900 (Fenêtré)' },
-    { value: '1920x1080', label: '1920 x 1080 (Full HD)' },
-    { value: '2560x1440', label: '2560 x 1440 (2K QHD)' },
-    { value: '3840x2160', label: '3840 x 2160 (4K UHD)' },
-    { value: 'fullscreen', label: language === 'en' ? 'Maximized (Modulable & Resizable)' : 'Plein écran modulable (Agrandie & Modulable)' }
+    {
+      value: 'auto',
+      label:
+        language === 'en'
+          ? 'Default (Resizable window)'
+          : 'Par défaut (Fenêtré libre modulable)'
+    },
+    { value: '1280x720', label: '1280 × 720 (HD - Fenêtré)' },
+    { value: '1600x900', label: '1600 × 900 (Fenêtré)' },
+    { value: '1920x1080', label: '1920 × 1080 (Full HD)' },
+    { value: '2560x1440', label: '2560 × 1440 (2K QHD)' },
+    { value: '3840x2160', label: '3840 × 2160 (4K UHD)' },
+    {
+      value: 'fullscreen',
+      label:
+        language === 'en'
+          ? 'Maximized (Resizable window)'
+          : 'Plein écran modulable (Agrandie)'
+    }
   ];
-
-  const handleSave = () => {
-    onClose();
-  };
 
   return (
-    <div className="modal-overlay fade-in" style={{
-      position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.85)',
-      backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center'
-    }}>
-      <div className="settings-card glass-panel" style={{
-        width: '640px', height: '560px', display: 'flex', overflow: 'hidden',
-        boxShadow: '0 30px 80px rgba(0,0,0,0.6)', border: '1px solid var(--border-bright)'
-      }}>
-        {/* ── Sidebar ── */}
-        <div style={{ width: '180px', background: 'rgba(0,0,0,0.2)', borderRight: '1px solid var(--border)', padding: '30px 15px' }}>
-          <div className="settings-nav-item active">
-            <Cpu size={16} /> <span>{t.settings}</span>
+    <div className="modal-overlay" onClick={onClose}>
+      <div
+        className="spatial-modal-shell"
+        style={{
+          width: '680px',
+          maxWidth: '94vw',
+          maxHeight: '90vh',
+          display: 'flex',
+          flexDirection: 'column',
+          padding: '20px 24px'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '12px', borderBottom: '1px solid rgba(255,255,255,0.09)' }}>
+          <div>
+            <h2 style={{ fontSize: '19px', fontWeight: 600, color: '#ffffff', letterSpacing: '-0.02em' }}>
+              {t.settings}
+            </h2>
+            <p className="font-mono-tech" style={{ fontSize: '11px', color: 'rgba(255,255,255,0.46)', marginTop: '2px' }}>
+              ElderSea Launcher v{packageJson.version}
+            </p>
           </div>
+
+          <button type="button" onClick={onClose} className="icon-pill-btn" aria-label="Fermer">
+            <X size={16} />
+          </button>
         </div>
 
-        {/* ── Content ── */}
-        <div style={{ flex: 1, padding: '40px', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-          <button onClick={onClose} style={{ position: 'absolute', top: '20px', right: '20px', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer' }}>
-            <X size={20} />
-          </button>
-
-          <h2 className="cinzel" style={{ fontSize: '18px', color: 'var(--crystal)', marginBottom: '30px', letterSpacing: '2px' }}>
-            {t.settings.toUpperCase()}
-          </h2>
-
-          <div style={{ flex: 1, overflowY: 'auto', paddingRight: '10px', paddingBottom: '20px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '25px' }}>
-              <div className="setting-group">
-                <label className="setting-label"><Globe size={14} /> {t.language}</label>
-                <CustomDropdown 
-                  value={language} 
-                  onChange={setLanguage} 
-                  options={langOptions} 
-                />
-              </div>
-
-              <div className="setting-group">
-                <label className="setting-label"><Monitor size={14} /> {t.game_resolution || 'Résolution du jeu'}</label>
-                <CustomDropdown 
-                  value={resolution || '1280x720'} 
-                  onChange={setResolution} 
-                  options={resOptions} 
-                />
-              </div>
-
-              <div className="setting-group">
-                <label className="setting-label"><Cpu size={14} /> {t.ram}</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-                  <input type="range" min="2" max="16" step="1" value={ram} onChange={(e) => setRam(parseInt(e.target.value))} style={{ flex: 1, accentColor: 'var(--purple)' }} />
-                  <span className="cinzel" style={{ width: '50px', fontSize: '14px', color: 'var(--purple-light)' }}>{ram}GB</span>
-                </div>
-              </div>
-
-              <div className="setting-row">
-                <div className="setting-label"><Monitor size={14} /> {t.startup}</div>
-                <input 
-                  type="checkbox" 
-                  checked={launchOnStartup} 
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setLaunchOnStartup(val);
-                    if (window.ipcRenderer) window.ipcRenderer.send('set-launch-on-startup', val);
-                  }} 
-                  className="setting-toggle" 
-                />
-              </div>
-
-              <div className="setting-row">
-                <div className="setting-label"><Monitor size={14} /> {t.bg_mode}</div>
-                <input 
-                  type="checkbox" 
-                  checked={backgroundMode} 
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setBackgroundMode(val);
-                    if (window.ipcRenderer) window.ipcRenderer.send('set-background-mode', val);
-                  }} 
-                  className="setting-toggle" 
-                />
-              </div>
-
-              <div className="setting-row">
-                <div className="setting-label"><Monitor size={14} /> {t.show_console}</div>
-                <input 
-                  type="checkbox" 
-                  checked={showConsole} 
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setShowConsole(val);
-                    if (window.ipcRenderer) window.ipcRenderer.send('set-show-console', val);
-                  }} 
-                  className="setting-toggle" 
-                />
-              </div>
-
-              <div className="setting-group" style={{ borderTop: '1px solid var(--border)', paddingTop: '20px', marginTop: '10px' }}>
-                <label className="setting-label"><ShieldCheck size={14} /> {t.integrity_label}</label>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                  {t.integrity_desc}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                    <button 
-                      onClick={handleVerifyIntegrity} 
-                      className="btn-secondary" 
-                      disabled={verifying}
-                      style={{ 
-                        padding: '8px 16px', 
-                        fontSize: '11px', 
-                        cursor: verifying ? 'not-allowed' : 'pointer',
-                        opacity: verifying ? 0.6 : 1,
-                        background: 'rgba(212,175,55,0.08)',
-                        border: '1px solid var(--border)',
-                        borderRadius: '6px',
-                        color: 'var(--crystal)',
-                        fontWeight: '600',
-                        letterSpacing: '1px',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      {verifying ? 'VÉRIFICATION...' : t.integrity_btn}
-                    </button>
-                    <span style={{ fontSize: '11px', color: verifying ? 'var(--purple-light)' : 'var(--text-dim)', fontWeight: 600 }}>
-                      {statusText}
-                    </span>
-                  </div>
-                  {verifying && (
-                    <div style={{ width: '100%', height: '4px', background: 'rgba(255,255,255,0.05)', borderRadius: '2px', overflow: 'hidden' }}>
-                      <div style={{ width: `${progress}%`, height: '100%', background: 'var(--purple)', transition: 'width 0.2s ease' }} />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* ── VÉRIFICATION DES MAJ ── */}
-              <div className="setting-group" style={{ borderTop: '1px solid var(--border)', paddingTop: '20px', marginTop: '10px' }}>
-                <label className="setting-label"><RefreshCw size={14} /> {t.updates_label}</label>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                  {t.updates_desc}
-                </div>
-                <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                  <button 
-                    onClick={handleCheckUpdates} 
-                    className="btn-secondary" 
-                    disabled={checkingUpdate}
-                    style={{ 
-                      padding: '8px 16px', 
-                      fontSize: '11px', 
-                      cursor: checkingUpdate ? 'not-allowed' : 'pointer',
-                      opacity: checkingUpdate ? 0.6 : 1,
-                      background: 'rgba(168,85,247,0.1)',
-                      border: '1px solid rgba(168,85,247,0.3)',
-                      borderRadius: '6px',
-                      color: 'var(--crystal)',
-                      fontWeight: '600',
-                      letterSpacing: '1px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      transition: 'all 0.2s'
+        <div style={{ flex: 1, overflowY: 'auto', padding: '14px 10px 12px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* Row: Language & Resolution */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr', gap: '12px' }}>
+            <div style={cardSectionStyle}>
+              <label style={cardLabelStyle}>
+                <Globe size={14} /> <span>{t.language}</span>
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', background: 'rgba(0,0,0,0.35)', padding: '4px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                {[
+                  { value: 'fr', label: 'Français' },
+                  { value: 'en', label: 'English' }
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setLanguage(opt.value)}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '999px',
+                      border: 'none',
+                      background: language === opt.value ? '#eceeef' : 'transparent',
+                      color: language === opt.value ? '#111317' : 'rgba(255,255,255,0.72)',
+                      fontSize: '12.5px',
+                      fontWeight: language === opt.value ? 600 : 500,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
                     }}
                   >
-                    <RefreshCw size={12} className={checkingUpdate ? 'spin' : ''} />
-                    {checkingUpdate ? 'RECHERCHE...' : t.updates_btn}
+                    {opt.label}
                   </button>
-                  <span style={{ fontSize: '11px', color: checkingUpdate ? 'var(--purple-light)' : 'var(--crystal)', fontWeight: 600 }}>
-                    {updateStatusText}
-                  </span>
-                </div>
+                ))}
+              </div>
+            </div>
+
+            <div style={cardSectionStyle}>
+              <label style={cardLabelStyle}>
+                <Monitor size={14} /> <span>{t.game_resolution}</span>
+              </label>
+              <CustomDropdown
+                value={resolution || '1280x720'}
+                onChange={setResolution}
+                options={resOptions}
+              />
+            </div>
+          </div>
+
+          {/* RAM Slider + Presets */}
+          <div style={cardSectionStyle}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label style={cardLabelStyle}>
+                <Cpu size={14} /> <span>{t.ram}</span>
+              </label>
+              <span className="font-mono-tech" style={{ fontSize: '14px', fontWeight: 700, color: '#ffffff' }}>
+                {ram} Go
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+              <input
+                type="range"
+                min="2"
+                max="16"
+                step="1"
+                value={ram}
+                onChange={(e) => setRam(parseInt(e.target.value, 10))}
+                style={{ flex: 1, minWidth: '180px', accentColor: '#eceeef', cursor: 'pointer' }}
+              />
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {RAM_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setRam(preset)}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '999px',
+                      border:
+                        ram === preset
+                          ? '1px solid #eceeef'
+                          : '1px solid rgba(255,255,255,0.12)',
+                      background:
+                        ram === preset ? '#eceeef' : 'rgba(255,255,255,0.04)',
+                      color: ram === preset ? '#111317' : 'rgba(255,255,255,0.72)',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {preset} Go
+                  </button>
+                ))}
               </div>
             </div>
           </div>
 
-          <div style={{ marginTop: '30px', display: 'flex', justifyContent: 'flex-end' }}>
-            <button className="btn-primary" onClick={handleSave} style={{ padding: '12px 40px' }}>{t.save}</button>
+          {/* Behavior Toggles */}
+          <div style={{ ...cardSectionStyle, gap: '8px' }}>
+            {[
+              {
+                label: t.startup,
+                checked: launchOnStartup,
+                onToggle: (val) => {
+                  setLaunchOnStartup(val);
+                  window.ipcRenderer?.send('set-launch-on-startup', val);
+                }
+              },
+              {
+                label: t.bg_mode,
+                checked: backgroundMode,
+                onToggle: (val) => {
+                  setBackgroundMode(val);
+                  window.ipcRenderer?.send('set-background-mode', val);
+                }
+              },
+              {
+                label: t.show_console,
+                checked: showConsole,
+                onToggle: (val) => {
+                  setShowConsole(val);
+                  window.ipcRenderer?.send('set-show-console', val);
+                }
+              }
+            ].map((item) => (
+              <div
+                key={item.label}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '14px',
+                  padding: '2px 0'
+                }}
+              >
+                <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.88)', fontWeight: 500 }}>
+                  {item.label}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={() => item.onToggle(!item.checked)}
+                  className={`spatial-switch ${item.checked ? 'is-on' : ''}`}
+                >
+                  <span className="spatial-switch-thumb" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Seasonal Events Selector */}
+          <div style={{ ...cardSectionStyle, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
+            <div>
+              <label style={cardLabelStyle}>
+                <Sparkles size={14} /> <span>{language === 'en' ? 'Seasonal events' : 'Événements saisonniers'}</span>
+              </label>
+              <span style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.48)', marginTop: '2px', display: 'block' }}>
+                {language === 'en' ? 'Auto: ' : 'Aujourd’hui : '}
+                {todaySeasonalLabel}
+              </span>
+            </div>
+            <div style={{ width: '245px', flexShrink: 0 }}>
+              <CustomDropdown
+                direction="up"
+                value={seasonalMode || 'auto'}
+                onChange={setSeasonalMode}
+                options={[
+                  { value: 'auto', label: language === 'en' ? 'Automatic (Calendar)' : 'Automatique (Calendrier)' },
+                  { value: 'christmas', label: 'Décembre — Flocons' },
+                  { value: 'halloween', label: 'Octobre — Toiles & Araignée' },
+                  { value: 'easter', label: 'Pâques — Œufs & Lapin' },
+                  { value: 'valentine', label: 'Saint-Valentin — Cœurs' },
+                  { value: 'newyear', label: 'Nouvel An — Feux & Étoiles' },
+                  { value: 'spring', label: 'Printemps — Cerisiers' },
+                  { value: 'music', label: 'Fête de la Musique' },
+                  { value: 'bastille', label: '14 Juillet — Feux d’artifice' },
+                  { value: 'summer', label: 'Été — Lucioles' },
+                  { value: 'autumn', label: 'Automne — Feuilles' },
+                  { value: 'carnival', label: 'Carnaval — Confettis' },
+                  { value: 'off', label: language === 'en' ? 'Disabled' : 'Désactivé' }
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Maintenance Row */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={cardSectionStyle}>
+              <label style={cardLabelStyle}>
+                <ShieldCheck size={14} /> <span>{t.integrity_label}</span>
+              </label>
+              <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.52)', lineHeight: 1.45 }}>
+                {t.integrity_desc}
+              </p>
+              <button
+                type="button"
+                onClick={handleVerifyIntegrity}
+                disabled={verifying}
+                className="frosted-secondary-btn"
+                style={{ padding: '9px 14px', fontSize: '12px', width: '100%' }}
+              >
+                <ShieldCheck size={14} />
+                <span>{verifying ? 'Vérification...' : t.integrity_btn}</span>
+              </button>
+              {verifying && (
+                <div style={{ width: '100%', height: '4px', background: 'rgba(255,255,255,0.1)', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div style={{ width: `${progress}%`, height: '100%', background: '#eceeef', transition: 'width 0.2s ease' }} />
+                </div>
+              )}
+              {statusText && (
+                <div style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.8)', fontWeight: 500 }}>
+                  {statusText}
+                </div>
+              )}
+            </div>
+
+            <div style={cardSectionStyle}>
+              <label style={cardLabelStyle}>
+                <RefreshCw size={14} /> <span>{t.updates_label}</span>
+              </label>
+              <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.52)', lineHeight: 1.45 }}>
+                {t.updates_desc}
+              </p>
+              <button
+                type="button"
+                onClick={handleCheckUpdates}
+                disabled={checkingUpdate}
+                className="frosted-secondary-btn"
+                style={{ padding: '9px 14px', fontSize: '12px', width: '100%' }}
+              >
+                <RefreshCw size={14} className={checkingUpdate ? 'spin' : ''} />
+                <span>{checkingUpdate ? 'Recherche...' : t.updates_btn}</span>
+              </button>
+              {updateStatusText && (
+                <div style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.8)', fontWeight: 500 }}>
+                  {updateStatusText}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      <style dangerouslySetInnerHTML={{ __html: `
-        .settings-nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 15px; border-radius: 8px; color: var(--text-dim); font-size: 13px; font-weight: 600; margin-bottom: 5px; }
-        .settings-nav-item.active { color: var(--crystal); background: rgba(212,175,55,0.15); box-shadow: 0 0 15px rgba(212,175,55,0.1); }
-        .setting-group { display: flex; flex-direction: column; gap: 10px; }
-        .setting-row { display: flex; justify-content: space-between; align-items: center; }
-        .setting-label { font-size: 11px; letter-spacing: 1px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; text-transform: uppercase; font-family: 'Cinzel', serif; font-weight: 600; }
-        .setting-input { width: 100%; padding: 10px 15px; background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); outline: none; transition: border-color 0.2s; }
-        .setting-input:focus { border-color: var(--purple-light); }
-        .setting-toggle { width: 40px; height: 20px; cursor: pointer; accent-color: var(--purple); }
-      `}} />
+        <div style={{ paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.09)', display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="frosted-primary-btn"
+            onClick={onClose}
+            style={{ padding: '10px 26px' }}
+          >
+            {t.save}
+          </button>
+        </div>
+      </div>
     </div>
   );
+};
+
+const cardSectionStyle = {
+  background: 'rgba(255, 255, 255, 0.04)',
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  borderRadius: '16px',
+  padding: '12px 14px',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px'
+};
+
+const cardLabelStyle = {
+  fontSize: '12px',
+  color: 'rgba(255, 255, 255, 0.72)',
+  display: 'flex',
+  alignItems: 'center',
+  gap: '7px',
+  fontWeight: 600
 };
 
 export default SettingsModal;
